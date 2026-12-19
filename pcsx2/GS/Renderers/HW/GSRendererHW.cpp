@@ -7722,8 +7722,8 @@ __fi void GSRendererHW::SetupDualSourceBlend()
 	const GSDevice::FeatureSupport& features = g_gs_device->Features();
 	pxAssert(m_conf.ps.no_color1 || !features.framebuffer_fetch); // No DSB with FB fetch.
 	pxAssert(m_conf.ps.no_color1 || !m_conf.ps.HasColorROV()); // No DSB with color ROV.
-	pxAssert(m_conf.ps.no_color1 || !m_conf.ps.IsSWBlending()); // No DSB with SW blend.
-	pxAssert(m_conf.ps.no_color1 || !m_conf.require_full_barrier); // No DSB with barriers.
+	pxAssert(m_conf.ps.no_color1 || !(m_conf.require_full_barrier ||
+		(m_conf.require_one_barrier && m_prim_overlap == PRIM_OVERLAP_NO))); // No DSB with barriers.
 	pxAssert(m_conf.ps.no_color1 || !m_conf.ps.IsFeedbackLoopDepth()); // No DSB with depth feedback.
 }
 
@@ -9098,11 +9098,11 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 
 	m_cached_ctx.TEST.ATST = atst;
 	m_cached_ctx.TEST.AFAIL = afail;
-	GL_INS("Using: ATST = %s, AFAIL = %s", GSUtil::GetATSTName(atst), GSUtil::GetAFAILName(afail));
+	GL_INS("HW: Using: ATST = %s, AFAIL = %s", GSUtil::GetATSTName(atst), GSUtil::GetAFAILName(afail));
 
 	if (atst == ATST_ALWAYS)
 	{
-		GL_INS("Alpha test: ALWAYS (disable)");
+		GL_INS("HW: Alpha test: ALWAYS (disable)");
 		m_cached_ctx.TEST.ATE = false;
 		m_conf.alpha_test = GSHWDrawConfig::AlphaTestMode::NONE;
 		return;
@@ -9110,7 +9110,7 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 
 	if (atst == ATST_NEVER)
 	{
-		GL_INS("Alpha test: NEVER single pass (accurate)");
+		GL_INS("HW: Alpha test: NEVER single pass (accurate)");
 		m_conf.alpha_test = GSHWDrawConfig::AlphaTestMode::NEVER;
 		return;
 	}
@@ -9118,7 +9118,7 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 	if (afail == AFAIL_KEEP)
 	{
 		// Accurate alpha test by discarding failing pixels.
-		GL_INS("Alpha test: AFAIL discard (accurate)");
+		GL_INS("HW: Alpha test: AFAIL discard (accurate)");
 		GetAlphaTestConfigPS(atst, aref, false, ps_atst, ps_aref);
 		m_conf.ps.atst = ps_atst;
 		m_conf.cb_ps.FogColor_AREF.a = ps_aref;
@@ -9179,7 +9179,7 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 	if (prefer_feedback && !prefer_two_pass && !avoid_feedback)
 	{
 		// Use RT and/or depth sampling for accurate AFAIL in the shader.
-		GL_INS("Alpha test with RT/depth feedback (accurate)");
+		GL_INS("HW: Alpha test with RT/depth feedback (accurate)");
 		GetAlphaTestConfigPS(atst, aref, false, ps_atst, ps_aref);
 		m_conf.ps.atst = ps_atst;
 		m_conf.cb_ps.FogColor_AREF.a = ps_aref;
@@ -9212,23 +9212,15 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 	else if (simple_fb_only)
 	{
 		// First pass is to update color; second pass is to update Z.
-		GL_INS("Alpha test: RGBA then Z (accurate)");
+		GL_INS("HW: Alpha test: RGBA then Z (accurate)");
 
 		m_conf.alpha_test = GSHWDrawConfig::AlphaTestMode::SIMPLE_FB_ONLY;
 	}
 	else if (simple_rgb_only)
 	{
 		// First pass is to update color; second pass is to update Z.
-		if (features.framebuffer_fetch)
-		{
-			GL_INS("Alpha test: RGBA (A with FB fetch feedback), then Z (accurate)");
-			m_conf.ps.afail = PS_AFAIL::RGB_ONLY;
-		}
-		else
-		{
-			GL_INS("Alpha test: RGBA (A with dual source blend), then Z (accurate)");
-			m_conf.ps.afail = PS_AFAIL::RGB_ONLY_DSB;
-		}
+		GL_INS("HW: Alpha test: RGBA (A with dual source blend), then Z (accurate)");
+		m_conf.ps.afail = PS_AFAIL::RGB_ONLY_DSB;
 		
 		// Tells shader to use dual source blending AFAIL on first pass.
 		GetAlphaTestConfigPS(atst, aref, false, ps_atst, ps_aref);
@@ -9240,7 +9232,7 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 		if (date_options.enabled && !date_options.barrier && features.primitive_id)
 		{
 			if (!date_options.primid)
-				GL_INS("Alpha test: Swap stencil DATE for PrimID, due to AFAIL");
+				GL_INS("HW: Alpha test: Swap stencil DATE for PrimID, due to AFAIL");
 
 			date_options.stencil_one = false;
 			date_options.primid = true;
@@ -9253,7 +9245,7 @@ void GSRendererHW::EmulateAlphaTest(DATEOptions& date_options)
 	else
 	{
 		// Use pass/fail method. Accurate for simple ZB_ONLY, otherwise may be inaccurate.
-		GL_INS("Alpha test: Two pass with pass/fail");
+		GL_INS("HW: Alpha test: Two pass with pass/fail");
 
 		// Enable alpha test and discard failing fragments on first pass.
 		GetAlphaTestConfigPS(atst, aref, false, ps_atst, ps_aref);
@@ -9303,6 +9295,14 @@ void GSRendererHW::EmulateAlphaTestSecondPass()
 			m_conf.alpha_second_pass.ps.atst = ps_atst;
 			m_conf.alpha_second_pass.ps_aref = ps_aref;
 			m_conf.alpha_second_pass.ps.afail = PS_AFAIL::KEEP;
+		}
+
+		if (m_conf.require_full_barrier ||
+			(m_conf.require_one_barrier && m_prim_overlap == PRIM_OVERLAP_NO) ||
+			g_gs_device->Features().framebuffer_fetch)
+		{
+			GL_INS("HW: Alpha test: RGB_ONLY_DSB => RGB_ONLY due to FB fetch or barriers.");
+			m_conf.ps.afail = PS_AFAIL::RGB_ONLY;
 		}
 
 		// Setup for RBG_ONLY dual source blend selection
