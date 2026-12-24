@@ -402,8 +402,8 @@ public:
 		struct PCRTCDisplay
 		{
 			bool enabled;
-			int FBP;
-			int FBW;
+			u32 FBP;
+			u32 FBW;
 			int PSM;
 			int DBY;
 			int DBX;
@@ -416,7 +416,7 @@ public:
 			GSVector2i framebufferOffsets;
 			GSVector4i framebufferRect;
 
-			__fi int Block() const { return FBP << 5; }
+			__fi u32 Block() const { return FBP << 5; }
 		};
 
 		int videomode = 0;
@@ -442,6 +442,8 @@ public:
 
 		// If the start point of both frames match, we can do a single read
 		bool FrameRectMatch();
+
+		bool BothEnabled();
 
 		GSVector2i GetResolution();
 
