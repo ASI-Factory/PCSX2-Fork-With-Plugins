@@ -156,6 +156,8 @@ void GSRendererHW::VSync(u32 field, bool registers_written, bool idle_frame)
 	m_last_drawn_rt = nullptr;
 
 	GSRenderer::VSync(field, registers_written, idle_frame);
+
+	m_temp_gpu24_output.reset();
 }
 
 GSTexture* GSRendererHW::GetOutput(int i, float& scale, int& y_offset)
@@ -178,6 +180,17 @@ GSTexture* GSRendererHW::GetOutput(int i, float& scale, int& y_offset)
 	TEX0.TBP0 = curFramebuffer.Block();
 	TEX0.TBW = curFramebuffer.FBW;
 	TEX0.PSM = curFramebuffer.PSM;
+
+	// PS1 only. There won't be a target for this since GPU24 is a special packing of 16bit (uploaded only).
+	if (TEX0.PSM == PSGPU24)
+	{
+		if (i == 1) // Circuit 1 (0) only.
+			return nullptr;
+
+		scale = GetTextureScaleFactor();
+		m_temp_gpu24_output.reset(g_texture_cache->CreateGPU24Output(TEX0, framebufferSize, scale));
+		return m_temp_gpu24_output.get();
+	}
 
 	if (GSTextureCache::Target* rt = g_texture_cache->LookupDisplayTarget(TEX0, framebufferSize, GetTextureScaleFactor(), false))
 	{
@@ -7780,7 +7793,8 @@ __fi void GSRendererHW::SetupDualSourceBlend()
 	{
 		m_conf.blend_multi_pass.no_color1 = !m_conf.blend_multi_pass.blend.HasDualSourceBlendFactor();
 	}
-	pxAssert(m_conf.ps.no_color1 || !g_gs_device->Features().framebuffer_fetch); // No DSB with FB fetch.
+	pxAssert(m_conf.ps.no_color1 || !(g_gs_device->Features().framebuffer_fetch &&
+		(m_conf.require_full_barrier || m_conf.require_one_barrier))); // No DSB with FB fetch.
 	pxAssert(m_conf.ps.no_color1 || !m_conf.ps.HasColorROV()); // No DSB with color ROV.
 	pxAssert(m_conf.ps.no_color1 || !(m_conf.require_full_barrier ||
 		(m_conf.require_one_barrier && m_prim_overlap == PRIM_OVERLAP_NO))); // No DSB with barriers.
