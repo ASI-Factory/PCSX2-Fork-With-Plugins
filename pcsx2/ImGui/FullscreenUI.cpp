@@ -3695,9 +3695,8 @@ void FullscreenUI::DrawAboutWindow()
 		if (ActiveButton(FSUI_ICONSTR(ICON_FA_GLOBE, "Website"), false))
 			ExitFullscreenAndOpenURL(PCSX2_WEBSITE_URL);
 
-		if (ActiveButton(FSUI_ICONSTR(ICON_FA_PERSON_BOOTH, "Support Forums"), false))
+		if (ActiveButton(FSUI_ICONSTR(ICON_FA_PERSON_BOOTH, "Forum Archive"), false))
 			ExitFullscreenAndOpenURL(PCSX2_FORUMS_URL);
-
 		if (ActiveButton(FSUI_ICONSTR(ICON_FA_BUG, "GitHub Repository"), false))
 			ExitFullscreenAndOpenURL(PCSX2_GITHUB_URL);
 
@@ -4423,7 +4422,7 @@ TRANSLATE_NOOP("FullscreenUI", "Show Custom Settings Icons");
 TRANSLATE_NOOP("FullscreenUI", "Scan For New Games");
 TRANSLATE_NOOP("FullscreenUI", "Rescan All Games");
 TRANSLATE_NOOP("FullscreenUI", "Website");
-TRANSLATE_NOOP("FullscreenUI", "Support Forums");
+TRANSLATE_NOOP("FullscreenUI", "Forum Archive");
 TRANSLATE_NOOP("FullscreenUI", "GitHub Repository");
 TRANSLATE_NOOP("FullscreenUI", "License");
 TRANSLATE_NOOP("FullscreenUI", "Use Title File Names");
